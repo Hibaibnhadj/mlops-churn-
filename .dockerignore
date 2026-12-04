@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+.git/
+.pytest_cache/
+tests/
+mlruns/
+*.log
+*.ipynb
+requirements.txt
+requirements_freeze.txt

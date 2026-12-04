@@ -6,17 +6,22 @@ Lancement :
     uvicorn app:app --reload --host 0.0.0.0 --port 8000
 Documentation interactive :
     http://127.0.0.1:8000/docs
+Interface web :
+    http://127.0.0.1:8000/ui
 """
 
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from model_pipeline import load_model, predict, prepare_data, save_model, train_model
 
 MODEL_PATH = "classifier.joblib"
 DATA_PATH = "Churn_Modelling.csv"
+UI_PATH = Path(__file__).parent / "ui.html"
 
 app = FastAPI(
     title="API Churn Modelling",
@@ -61,7 +66,13 @@ class RetrainParams(BaseModel):
 
 @app.get("/")
 def home():
-    return {"message": "API Churn Modelling - voir /docs"}
+    return {"message": "API Churn Modelling - voir /docs ou /ui"}
+
+
+@app.get("/ui", response_class=HTMLResponse)
+def web_interface():
+    """Interface web pour tester la prédiction (bonus Excellence)."""
+    return UI_PATH.read_text(encoding="utf-8")
 
 
 @app.post("/predict")

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prédiction du churn client</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #f4f6f8; color: #1f2933;
+  }
+  .card {
+    max-width: 720px; margin: 0 auto; background: #fff;
+    border-radius: 12px; padding: 28px 32px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; }
+  .sub { margin: 0 0 24px; color: #616e7c; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  label { display: flex; flex-direction: column; font-size: 0.9rem; gap: 6px; }
+  input, select {
+    padding: 9px 10px; border: 1px solid #cbd2d9; border-radius: 6px;
+    font-size: 1rem;
+  }
+  input:focus, select:focus { outline: 2px solid #2680c2; border-color: transparent; }
+  .actions { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  button {
+    padding: 10px 18px; border: none; border-radius: 6px; font-size: 1rem;
+    cursor: pointer;
+  }
+  .primary { background: #2680c2; color: #fff; }
+  .primary:hover { background: #186faf; }
+  .ghost { background: #e4e7eb; color: #1f2933; }
+  #result {
+    margin-top: 24px; padding: 16px 18px; border-radius: 8px; display: none;
+  }
+  #result.stay { display: block; background: #e3f9e5; border-left: 5px solid #31b237; }
+  #result.leave { display: block; background: #ffe3e3; border-left: 5px solid #e12d39; }
+  #result.error { display: block; background: #fff3c4; border-left: 5px solid #f0b429; }
+  .big { font-size: 1.25rem; font-weight: 600; margin: 0 0 6px; }
+  .bar { height: 10px; background: #e4e7eb; border-radius: 5px; overflow: hidden; }
+  .bar div { height: 100%; background: #e12d39; }
+  .links { margin-top: 20px; font-size: 0.9rem; color: #616e7c; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Prédiction du churn client</h1>
+  <p class="sub">Renseignez les informations du client puis cliquez sur « Prédire ».</p>
+
+  <form id="form">
+    <div class="grid">
+      <label>Score de crédit
+        <input name="CreditScore" type="number" min="300" max="900" value="619" required>
+      </label>
+      <label>Genre
+        <select name="Gender">
+          <option value="Female">Femme</option>
+          <option value="Male">Homme</option>
+        </select>
+      </label>
+      <label>Âge
+        <input name="Age" type="number" min="18" max="100" value="42" required>
+      </label>
+      <label>Ancienneté (années)
+        <input name="Tenure" type="number" min="0" max="10" value="2" required>
+      </label>
+      <label>Solde du compte
+        <input name="Balance" type="number" min="0" step="0.01" value="0" required>
+      </label>
+      <label>Nombre de produits
+        <input name="NumOfProducts" type="number" min="1" max="4" value="1" required>
+      </label>
+      <label>Carte de crédit
+        <select name="HasCrCard"><option value="1">Oui</option><option value="0">Non</option></select>
+      </label>
+      <label>Membre actif
+        <select name="IsActiveMember">
+          <option value="1">Oui</option><option value="0">Non</option>
+        </select>
+      </label>
+      <label>Salaire estimé
+        <input name="EstimatedSalary" type="number" min="0" step="0.01" value="101348.88" required>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button class="primary" type="submit">Prédire</button>
+      <button class="ghost" type="button" id="leave">Exemple : client qui part</button>
+      <button class="ghost" type="button" id="stay">Exemple : client qui reste</button>
+    </div>
+  </form>
+
+  <div id="result"></div>
+
+  <p class="links">Documentation de l'API : <a href="/docs">/docs</a></p>
+</div>
+
+<script>
+  const form = document.getElementById("form");
+  const result = document.getElementById("result");
+  const examples = {
+    leave: { CreditScore: 619, Gender: "Female", Age: 42, Tenure: 2, Balance: 0,
+             NumOfProducts: 1, HasCrCard: 1, IsActiveMember: 1, EstimatedSalary: 101348.88 },
+    stay: { CreditScore: 720, Gender: "Male", Age: 30, Tenure: 5, Balance: 0,
+            NumOfProducts: 2, HasCrCard: 1, IsActiveMember: 1, EstimatedSalary: 60000 }
+  };
+
+  function fill(data) {
+    for (const [key, value] of Object.entries(data)) form.elements[key].value = value;
+  }
+  document.getElementById("leave").onclick = () => fill(examples.leave);
+  document.getElementById("stay").onclick = () => fill(examples.stay);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const raw = Object.fromEntries(new FormData(form));
+    const body = {};
+    for (const [key, value] of Object.entries(raw)) {
+      body[key] = key === "Gender" ? value : Number(value);
+    }
+    try {
+      const response = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(JSON.stringify(data.detail));
+      const pct = Math.round(data.probability_churn * 100);
+      result.className = data.prediction === 1 ? "leave" : "stay";
+      result.innerHTML =
+        '<p class="big">' + data.label + "</p>" +
+        "<p>Probabilité de départ : <strong>" + pct + " %</strong></p>" +
+        '<div class="bar"><div style="width:' + pct + '%"></div></div>';
+    } catch (error) {
+      result.className = "error";
+      result.textContent = "Erreur : " + error.message;
+    }
+  });
+</script>
+</body>
+</html>

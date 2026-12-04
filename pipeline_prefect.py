@@ -8,6 +8,7 @@ Exemples :
     python pipeline_prefect.py --flow evaluate
     python pipeline_prefect.py --flow code
     python pipeline_prefect.py --flow api
+    python pipeline_prefect.py --flow cd
 """
 
 import argparse
@@ -28,6 +29,11 @@ from model_pipeline import (
 
 DATA_PATH = "Churn_Modelling.csv"
 MODEL_PATH = "classifier.joblib"
+
+# ===== Docker (atelier 6) : À MODIFIER avec vos informations =====
+DOCKERHUB_USER = "hibabelhadj"
+IMAGE_NAME = "hiba_ibnhadj_4das16_mlops"
+CONTAINER_NAME = "churn-api"
 
 # Seuls les fichiers du projet sont analysés (qualité / sécurité)
 PROJECT_FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
@@ -147,6 +153,44 @@ def run_api_task(host="0.0.0.0", port=8000):  # nosec B104
     )
 
 
+# ===================== TÂCHES : DOCKER (atelier 6) =====================
+@task(name="Construire l'image Docker")
+def docker_build_task():
+    run_command(["docker", "build", "-t", IMAGE_NAME, "."])
+
+
+@task(name="Pousser l'image sur Docker Hub")
+def docker_push_task():
+    remote_image = f"{DOCKERHUB_USER}/{IMAGE_NAME}:latest"
+    run_command(["docker", "tag", IMAGE_NAME, remote_image])
+    run_command(["docker", "push", remote_image])
+
+
+@task(name="Lancer le conteneur")
+def docker_run_task(port=8000):
+    # Supprime l'ancien conteneur s'il existe (pas d'erreur sinon)
+    subprocess.run(  # nosec B603 B607
+        ["docker", "rm", "-f", CONTAINER_NAME], capture_output=True
+    )
+    run_command(
+        [
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            CONTAINER_NAME,
+            "-p",
+            f"{port}:8000",
+            IMAGE_NAME,
+        ]
+    )
+    get_run_logger().info(
+        "Conteneur lancé : http://127.0.0.1:%d/docs et http://127.0.0.1:%d/ui",
+        port,
+        port,
+    )
+
+
 # ============================ FLOWS ============================
 @flow(name="code")
 def code_flow():
@@ -187,6 +231,14 @@ def api_flow():
     run_api_task()
 
 
+@flow(name="cd")
+def cd_flow():
+    """Déploiement continu : build -> push -> run."""
+    docker_build_task()
+    docker_push_task()
+    docker_run_task()
+
+
 FLOWS = {
     "all": all_flow,
     "train": train_flow,
@@ -194,6 +246,7 @@ FLOWS = {
     "evaluate": evaluate_flow,
     "code": code_flow,
     "api": api_flow,
+    "cd": cd_flow,
 }
 
 
