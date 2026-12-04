@@ -7,6 +7,7 @@ Exemples :
     python pipeline_prefect.py --flow train        (ou --flow entrainement)
     python pipeline_prefect.py --flow evaluate
     python pipeline_prefect.py --flow code
+    python pipeline_prefect.py --flow api
 """
 
 import argparse
@@ -29,7 +30,7 @@ DATA_PATH = "Churn_Modelling.csv"
 MODEL_PATH = "classifier.joblib"
 
 # Seuls les fichiers du projet sont analysés (qualité / sécurité)
-PROJECT_FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
+PROJECT_FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
 
 
 def run_command(cmd):
@@ -57,7 +58,9 @@ def git_pull_task():
 # ===================== TÂCHES : CODE (étape 04) =====================
 @task(name="Installer les dépendances", retries=1)
 def install_dependencies_task():
-    run_command([sys.executable, "-m", "pip", "install", "-r", "requirements.txt"])
+    run_command(
+        [sys.executable, "-m", "pip", "install", "-q", "-r", "requirements.txt"]
+    )
 
 
 @task(name="Formatage du code")
@@ -118,9 +121,30 @@ def evaluate_model_task(model, X_test, y_test):
 def predict_task(model, X_test, n_rows=5):
     predictions = model.predict(X_test.head(n_rows))
     get_run_logger().info(
-        "Prédictions (%d premiers clients) : %s", n_rows, list(predictions)
+        "Prédictions (%d premiers clients) : %s", n_rows, predictions.tolist()
     )
     return predictions
+
+
+# ===================== TÂCHE : API (atelier 4) =====================
+@task(name="Lancer l'API FastAPI")
+def run_api_task(host="0.0.0.0", port=8000):  # nosec B104
+    logger = get_run_logger()
+    logger.info("API sur http://127.0.0.1:%d/docs (Ctrl+C pour arrêter)", port)
+    subprocess.run(  # nosec B603
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app:app",
+            "--reload",
+            "--host",
+            host,
+            "--port",
+            str(port),
+        ],
+        check=True,
+    )
 
 
 # ============================ FLOWS ============================
@@ -158,12 +182,18 @@ def all_flow():
     predict_task(model, X_test)
 
 
+@flow(name="api")
+def api_flow():
+    run_api_task()
+
+
 FLOWS = {
     "all": all_flow,
     "train": train_flow,
     "entrainement": train_flow,
     "evaluate": evaluate_flow,
     "code": code_flow,
+    "api": api_flow,
 }
 
 

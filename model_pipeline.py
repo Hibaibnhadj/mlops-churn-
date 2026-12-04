@@ -161,3 +161,52 @@ def load_model(path="classifier.joblib"):
     model = joblib.load(path)
     print(f"Modèle chargé depuis : {path}")
     return model
+
+
+# Ordre des colonnes attendu par le modèle (après prepare_data)
+FEATURES = [
+    "CreditScore",
+    "Gender",
+    "Age",
+    "Tenure",
+    "Balance",
+    "NumOfProducts",
+    "HasCrCard",
+    "IsActiveMember",
+    "EstimatedSalary",
+]
+GENDER_MAPPING = {"Female": 0, "Male": 1}
+
+
+def predict(model, customer):
+    """
+    Prédit si un client va quitter la banque (churn).
+
+    Args:
+        model: modèle entraîné (doit avoir predict et predict_proba).
+        customer (dict): caractéristiques du client, avec Gender = "Male"/"Female".
+
+    Returns:
+        dict: {"prediction": 0 ou 1, "label": str, "probability_churn": float}
+
+    Raises:
+        ValueError: si une caractéristique manque ou si Gender est invalide.
+    """
+    missing = [f for f in FEATURES if f not in customer]
+    if missing:
+        raise ValueError(f"Caractéristiques manquantes : {missing}")
+
+    data = dict(customer)
+    if data["Gender"] not in GENDER_MAPPING:
+        raise ValueError("Gender doit être 'Male' ou 'Female'.")
+    data["Gender"] = GENDER_MAPPING[data["Gender"]]
+
+    X = pd.DataFrame([data])[FEATURES]
+    prediction = int(model.predict(X)[0])
+    probability = float(model.predict_proba(X)[0][1])
+
+    return {
+        "prediction": prediction,
+        "label": "Le client va partir" if prediction == 1 else "Le client reste",
+        "probability_churn": round(probability, 4),
+    }
